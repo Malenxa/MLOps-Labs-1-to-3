@@ -1,24 +1,23 @@
 [project]
-name = "mlops-lab1-demo"
-version = "0.2.0"
-description = "Calculator with a reusable logic, a CLI and a FastAPI REST API, tested with pytest and checked in a CI pipeline"
+name = "mlops-labs-1-to-3"
+version = "0.1.0"
+description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
-# Runtime dependencies: needed to run the CLI and the API
 dependencies = [
-    "click>=8.3.0",
-    "fastapi>=0.119.1",
+    "click>=8.5.1",
+    "fastapi>=0.165.1",
     "jinja2>=3.1.6",
-    "python-multipart>=0.0.20",
-    "uvicorn>=0.38.0",
+    "pillow>=13.0.0",
+    "python-multipart>=0.0.34",
+    "uvicorn>=0.55.0",
 ]
 
-# Development dependencies: installed by `uv sync` (default group), not needed to run the app
 [dependency-groups]
 dev = [
-    "black>=25.9.0",
-    "httpx>=0.28.1",      # needed by FastAPI's TestClient
-    "pylint>=4.0.2",
-    "pytest>=8.4.2",
-    "pytest-cov>=7.0.0",
+    "black>=26.10.1",
+    "httpx>=0.29.0",
+    "pylint>=4.1.5",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
 ]
