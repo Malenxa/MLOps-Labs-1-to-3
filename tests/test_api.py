@@ -1,11 +1,16 @@
-"""
-Integration testing with the API
-"""
+"""Integration testing with the FastAPI application."""
 
-import pytest
+import io
+from pathlib import Path
+
 from fastapi.testclient import TestClient
+from PIL import Image
+import pytest
 
 from api.api import app
+from mylib.image_classifier import CLASSES
+
+SAMPLE_IMAGE_PATH = Path(__file__).resolve().parent / "images" / "sample.jpg"
 
 
 @pytest.fixture
@@ -14,11 +19,21 @@ def client():
     return TestClient(app)
 
 
+def _load_sample_image_bytes() -> tuple[io.BytesIO, tuple[int, int]]:
+    """Open the sample repository image and return (JPEG BytesIO, (width, height))."""
+    with Image.open(SAMPLE_IMAGE_PATH) as img:
+        rgb_img = img.convert("RGB")
+        img_bytes = io.BytesIO()
+        rgb_img.save(img_bytes, format="JPEG")
+        img_bytes.seek(0)
+        return img_bytes, rgb_img.size
+
+
 def test_home_endpoint(client):
     """Verify that the endpoint / returns the home page."""
     response = client.get("/")
     assert response.status_code == 200
-    assert "Calculator" in response.text
+    assert "Image Classifier" in response.text
 
 
 def test_health_endpoint(client):
@@ -28,61 +43,87 @@ def test_health_endpoint(client):
     assert response.json() == {"status": "ok"}
 
 
-@pytest.mark.parametrize(
-    "op, a, b, expected",
-    [
-        ("add", 5, 3, 8),
-        ("subtract", 5, 3, 2),
-        ("multiply", 5, 3, 15),
-        ("divide", 6, 3, 2),
-        ("power", 2, 3, 8),
-        ("ADD", 1, 1, 2),  # the operation is case-insensitive
-    ],
-)
-def test_calculate_operations(client, op, a, b, expected):
-    """Verify that the endpoint /calculate performs every operation correctly."""
-    response = client.post("/calculate", data={"op": op, "a": a, "b": b})
+def test_predict_endpoint(client):
+    """Verify that /predict returns a valid class name for an uploaded image."""
+    img_bytes, _ = _load_sample_image_bytes()
+    response = client.post(
+        "/predict",
+        files={"file": ("sample.jpg", img_bytes, "image/jpeg")},
+    )
     assert response.status_code == 200
-    assert response.json() == {"result": expected}
+    payload = response.json()
+    assert payload["filename"] == "sample.jpg"
+    assert payload["predicted_class"] in CLASSES
 
 
-def test_calculate_divide_by_zero(client):
-    """Verify that the division by zero is rejected."""
-    response = client.post("/calculate", data={"op": "divide", "a": 5, "b": 0})
+def test_predict_invalid_file(client):
+    """Verify that /predict rejects non-image uploads with HTTP 400."""
+    response = client.post(
+        "/predict",
+        files={"file": ("notes.txt", io.BytesIO(b"not an image"), "text/plain")},
+    )
     assert response.status_code == 400
-    assert response.json()["detail"] == "Zero division not allowed"
+    assert response.json()["detail"] == "Invalid image file"
 
 
-def test_calculate_invalid_operation(client):
-    """Verify that unknown operations are rejected."""
-    response = client.post("/calculate", data={"op": "invalid_op", "a": 5, "b": 3})
+def test_resize_endpoint(client):
+    """Verify that /resize returns a JPEG image with the target dimensions."""
+    img_bytes, _ = _load_sample_image_bytes()
+    response = client.post(
+        "/resize",
+        files={"file": ("sample.jpg", img_bytes, "image/jpeg")},
+        data={"width": "50", "height": "40"},
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/jpeg"
+    resized = Image.open(io.BytesIO(response.content))
+    assert resized.size == (50, 40)
+
+
+def test_resize_invalid_dimensions(client):
+    """Verify that /resize rejects non-positive dimensions with HTTP 400."""
+    img_bytes, _ = _load_sample_image_bytes()
+    response = client.post(
+        "/resize",
+        files={"file": ("sample.jpg", img_bytes, "image/jpeg")},
+        data={"width": "0", "height": "40"},
+    )
     assert response.status_code == 400
-    assert response.json()["detail"] == "Invalid operation"
+    assert "positive integers" in response.json()["detail"]
 
 
-def test_calculate_overflow(client):
-    """Verify that a result too large to represent is rejected."""
-    response = client.post("/calculate", data={"op": "power", "a": 10, "b": 1000})
-    assert response.status_code == 400
-    assert response.json()["detail"] == "Result too large"
+def test_resize_invalid_parameters(client):
+    """Verify that /resize rejects non-integer or missing form parameters."""
+    img_bytes, _ = _load_sample_image_bytes()
+    response = client.post(
+        "/resize",
+        files={"file": ("sample.jpg", img_bytes, "image/jpeg")},
+        data={"width": "fifty"},  # non-numeric and missing height
+    )
+    assert response.status_code == 422
 
 
-def test_calculate_complex_result(client):
-    """Verify that a complex result (negative base, fractional exponent) is rejected."""
-    response = client.post("/calculate", data={"op": "power", "a": -8, "b": 0.5})
-    assert response.status_code == 400
-    assert response.json()["detail"] == "The result is not a finite real number"
+def test_grayscale_endpoint(client):
+    """Verify that /grayscale returns a grayscale JPEG image."""
+    img_bytes, (width, height) = _load_sample_image_bytes()
+    response = client.post(
+        "/grayscale",
+        files={"file": ("sample.jpg", img_bytes, "image/jpeg")},
+    )
+    assert response.status_code == 200
+    gray = Image.open(io.BytesIO(response.content))
+    assert gray.mode == "L"
+    assert gray.size == (width, height)
 
 
-def test_calculate_invalid_parameters(client):
-    """Verify that non-numeric parameters are rejected."""
-    response = client.post("/calculate", data={"op": "add", "a": "five", "b": 3})
-    assert response.status_code == 422  # FastAPI returns 422 for validation errors
-    assert "detail" in response.json()
-
-
-def test_calculate_missing_parameters(client):
-    """Verify that missing parameters are rejected."""
-    response = client.post("/calculate", data={"op": "add", "a": 5})  # 'b' missed
-    assert response.status_code == 422  # FastAPI returns 422 for validation errors
-    assert "detail" in response.json()
+def test_rotate_endpoint(client):
+    """Verify that /rotate rotates the uploaded image."""
+    img_bytes, (width, height) = _load_sample_image_bytes()
+    response = client.post(
+        "/rotate",
+        files={"file": ("sample.jpg", img_bytes, "image/jpeg")},
+        data={"angle": "90"},
+    )
+    assert response.status_code == 200
+    rotated = Image.open(io.BytesIO(response.content))
+    assert rotated.size == (height, width)

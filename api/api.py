@@ -1,41 +1,56 @@
 """
-REST API of the calculator built with FastAPI.
+REST API of the image classifier built with FastAPI.
 
 Endpoints:
-    GET  /           home page with a link to the interactive documentation
+    GET  /           home page with a link (/docs) to the interactive documentation
     GET  /health     health check (Docker HEALTHCHECK, CI smoke test, Render)
-    POST /calculate  arithmetical operation (form data: op, a, b)
+    POST /predict    predict the class of an uploaded image (JSON)
+    POST /resize     resize an uploaded image (returns JPEG)
+    POST /grayscale  convert an uploaded image to grayscale (returns JPEG)
+    POST /rotate     rotate an uploaded image (returns JPEG)
 """
 
-import math
+import io
 from pathlib import Path
 
-from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
+from PIL import Image, UnidentifiedImageError
 
-from mylib.calculator import add, divide, multiply, power, subtract
-
-# Operations supported by the API and the function that implements each one
-OPERATIONS = {
-    "add": add,
-    "subtract": subtract,
-    "multiply": multiply,
-    "divide": divide,
-    "power": power,
-}
-
-# Create an instance of FastAPI
-app = FastAPI(
-    title="API of the Calculator using FastAPI",
-    description="API to perform arithmetical operations using mylib.calculator",
-    version="1.1.0",
+from mylib.image_classifier import (
+    grayscale_image,
+    image_to_jpeg_bytes,
+    predict_image,
+    resize_image,
+    rotate_image,
 )
 
-# The templates folder is located relative to this file, so the API works
-# whatever the working directory is (locally, in Docker or in the tests)
+app = FastAPI(
+    title="Image Classifier API using FastAPI",
+    description="API to classify and preprocess images using mylib.image_classifier",
+    version="0.1.0",
+)
+
+# The templates folder is located relative to this file so the API works
+# regardless of the working directory (locally, in Docker, or in tests)
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
+
+
+def _read_upload_image(file: UploadFile) -> Image.Image:
+    """Read an uploaded binary file and decode it into a PIL Image."""
+    contents = file.file.read()
+    try:
+        with Image.open(io.BytesIO(contents)) as img:
+            return img.copy()
+    except (UnidentifiedImageError, OSError) as exc:
+        raise HTTPException(status_code=400, detail="Invalid image file") from exc
+
+
+def _image_response(image: Image.Image) -> Response:
+    """Serialize a PIL Image as a JPEG HTTP response."""
+    return Response(content=image_to_jpeg_bytes(image), media_type="image/jpeg")
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -46,37 +61,50 @@ def home(request: Request):
 
 @app.get("/health")
 def health():
-    """Health check: it answers while the API is running."""
+    """Health check: answers while the API is running."""
     return {"status": "ok"}
 
 
-@app.post("/calculate")
-def calculate(op: str = Form(), a: float = Form(), b: float = Form()):
-    """
-    Performs an arithmetical operation according to the input parameters.
+@app.post("/predict")
+def predict(file: UploadFile = File(...)):
+    """Predict the class of the uploaded image."""
+    image = _read_upload_image(file)
+    predicted_class = predict_image(image)
+    return {"filename": file.filename, "predicted_class": predicted_class}
 
-    - op: add, subtract, multiply, divide or power (case-insensitive)
-    - a, b: operands
-    """
-    op = op.lower()
-    operation = OPERATIONS.get(op)
-    if operation is None:
-        raise HTTPException(status_code=400, detail="Invalid operation")
-    if op == "divide" and b == 0:
-        raise HTTPException(status_code=400, detail="Zero division not allowed")
 
+@app.post("/resize")
+def resize(
+    file: UploadFile = File(...),
+    width: int = Form(...),
+    height: int = Form(...),
+):
+    """Resize the uploaded image to the requested width and height."""
+    image = _read_upload_image(file)
     try:
-        result = operation(a, b)
-    except OverflowError as exc:
-        raise HTTPException(status_code=400, detail="Result too large") from exc
+        processed = resize_image(image, width, height)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return _image_response(processed)
 
-    # JSON cannot represent complex numbers, inf or nan
-    if isinstance(result, complex) or not math.isfinite(result):
-        raise HTTPException(
-            status_code=400, detail="The result is not a finite real number"
-        )
 
-    return {"result": result}
+@app.post("/grayscale")
+def grayscale(file: UploadFile = File(...)):
+    """Convert the uploaded image to grayscale."""
+    image = _read_upload_image(file)
+    processed = grayscale_image(image)
+    return _image_response(processed)
+
+
+@app.post("/rotate")
+def rotate(
+    file: UploadFile = File(...),
+    angle: float = Form(...),
+):
+    """Rotate the uploaded image counter-clockwise by angle degrees."""
+    image = _read_upload_image(file)
+    processed = rotate_image(image, angle)
+    return _image_response(processed)
 
 
 # Entry point (for direct execution only: python -m api.api)
