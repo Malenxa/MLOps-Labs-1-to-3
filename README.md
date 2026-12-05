@@ -1,4 +1,4 @@
-[![CI](https://github.com/Malenxa/MLOps-Labs-1-to-3/actions/workflows/CI.yml/badge.svg)](https://github.com/Malenxa/MLOps-Labs-1-to-3/actions/workflows/CI.yml)
+[![CICD](https://github.com/Malenxa/MLOps-Labs-1-to-3/actions/workflows/CICD.yml/badge.svg)](https://github.com/Malenxa/MLOps-Labs-1-to-3/actions/workflows/CICD.yml)
 
 # MLOps-Labs-1-to-3
 
@@ -9,7 +9,9 @@ In **Lab 1**, the focus is on structuring the codebase, testing, linting, and au
 * **CLI (`cli/cli.py`)**: command-line interface built with `click`.
 * **REST API (`api/api.py`)**: microservice built with `FastAPI` and a home page template (`templates/home.html`).
 * **Tests (`tests/`)**: unit and integration tests using `pytest`, `CliRunner`, and `TestClient` with ≥ 90% coverage.
-* **CI (`CI.yml`)**: automated format checking (`black`), linting (`pylint`), and testing (`pytest`) on every push and pull request to `main`.
+* **GUI (`gui/app.py`)**: Gradio frontend calling `/predict` on the FastAPI backend.
+* **Docker & Modal (`Dockerfile`, `modal_app.py`, `gui_app.py`)**: containerized API and serverless deployment on Modal.
+* **CI/CD (`CICD.yml`)**: automated format checking (`black`), linting (`pylint`), testing (`pytest`), Docker build/smoke-test/push, and deployment on every push to `main`.
 
 ## Project structure
 

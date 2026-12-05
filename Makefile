@@ -6,10 +6,10 @@ PATH := $(HOME)/.local/bin:$(PATH)
 # Local port of the API (can be overridden: make run-api PORT=9000)
 PORT ?= 8000
 # Source folders checked by black and pylint
-SRC := mylib api cli
+SRC := mylib api cli gui
 
 # Specify targets that are orders, not files, so that it executes them if someone creates a file/folder with the same name
-.PHONY: install format format-check lint test run-api refactor all
+.PHONY: install format format-check lint test run-api run-gui refactor all
 
 # Installs uv (if needed) and the dependencies, failing if uv.lock is out of date
 install:
@@ -30,12 +30,16 @@ lint:
 	uv run pylint --recursive=y --disable=R,C $(SRC)
 
 test:
-	uv run python -m pytest tests -vv --cov=mylib --cov=api --cov=cli \
+	uv run python -m pytest tests -vv --cov=mylib --cov=api --cov=cli --cov=gui \
 		--cov-report=term-missing --cov-fail-under=90
 
 # Runs the API locally with auto-reload: http://localhost:8000/docs
 run-api:
 	uv run uvicorn api.api:app --reload --port $(PORT)
+
+# Runs the Gradio GUI locally against the local API: http://localhost:7860
+run-gui:
+	API_URL=http://localhost:$(PORT) uv run python gui/app.py
 
 refactor: format lint
 
