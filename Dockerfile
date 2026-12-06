@@ -26,6 +26,7 @@ COPY --from=builder /install /usr/local
 COPY api ./api
 COPY mylib ./mylib
 COPY templates ./templates
+COPY model_artifacts ./model_artifacts
 
 EXPOSE 8000
 

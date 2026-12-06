@@ -23,6 +23,10 @@ htmlcov/
 gui/
 gui_app.py
 cli/
+training/
+data/
+mlruns/
+mlflow.db
 modal_app.py
 LICENSE
 Makefile

@@ -1,12 +1,14 @@
 """Unit testing of the image classifier and preprocessing logic."""
 
 import io
+import json
 
 from PIL import Image
 import pytest
 
 from mylib.image_classifier import (
-    CLASSES,
+    DEFAULT_MODEL_DIR,
+    ONNXImageClassifier,
     grayscale_image,
     image_to_jpeg_bytes,
     predict_image,
@@ -21,10 +23,20 @@ def sample_image():
     return Image.new("RGB", (100, 80), color=(255, 0, 0))
 
 
+def test_model_artifacts_exist():
+    """Verify that the exported ONNX model and class labels exist."""
+    assert (DEFAULT_MODEL_DIR / "model.onnx").is_file()
+    assert (DEFAULT_MODEL_DIR / "class_names.json").is_file()
+
+
 def test_predict_image(sample_image):
-    """Verify that predict_image returns one of the configured classes."""
-    prediction = predict_image(sample_image)
-    assert prediction in CLASSES
+    """Verify that predict_image returns one of the exported class labels."""
+    classes = json.loads(
+        (DEFAULT_MODEL_DIR / "class_names.json").read_text(encoding="utf-8")
+    )["classes"]
+    classifier = ONNXImageClassifier()
+    prediction = predict_image(sample_image, classifier=classifier)
+    assert prediction in classes
 
 
 def test_resize_image(sample_image):

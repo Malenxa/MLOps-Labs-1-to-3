@@ -222,3 +222,10 @@ __marimo__/
 #Gradio
 .gradio/
 .gradio
+
+.env
+mlflow.db
+data/
+mlruns/
+plots/
+results/

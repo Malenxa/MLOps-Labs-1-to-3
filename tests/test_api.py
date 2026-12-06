@@ -1,6 +1,7 @@
 """Integration testing with the FastAPI application."""
 
 import io
+import json
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -8,15 +9,16 @@ from PIL import Image
 import pytest
 
 from api.api import app
-from mylib.image_classifier import CLASSES
+from mylib.image_classifier import DEFAULT_MODEL_DIR
 
 SAMPLE_IMAGE_PATH = Path(__file__).resolve().parent / "images" / "sample.jpg"
 
 
 @pytest.fixture
 def client():
-    """Testing client from FastAPI."""
-    return TestClient(app)
+    """Testing client from FastAPI using a context manager so lifespan runs."""
+    with TestClient(app) as test_client:
+        yield test_client
 
 
 def _load_sample_image_bytes() -> tuple[io.BytesIO, tuple[int, int]]:
@@ -40,11 +42,16 @@ def test_health_endpoint(client):
     """Verify that the health check answers."""
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    payload = response.json()
+    assert payload["status"] == "ok"
+    assert "model" in payload
 
 
 def test_predict_endpoint(client):
     """Verify that /predict returns a valid class name for an uploaded image."""
+    classes = json.loads(
+        (DEFAULT_MODEL_DIR / "class_names.json").read_text(encoding="utf-8")
+    )["classes"]
     img_bytes, _ = _load_sample_image_bytes()
     response = client.post(
         "/predict",
@@ -53,7 +60,7 @@ def test_predict_endpoint(client):
     assert response.status_code == 200
     payload = response.json()
     assert payload["filename"] == "sample.jpg"
-    assert payload["predicted_class"] in CLASSES
+    assert payload["predicted_class"] in classes
 
 
 def test_predict_invalid_file(client):

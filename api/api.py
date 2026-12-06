@@ -1,15 +1,16 @@
 """
-REST API of the image classifier built with FastAPI.
+REST API of the image classifier built with FastAPI and ONNX Runtime.
 
 Endpoints:
-    GET  /           home page with a link (/docs) to the interactive documentation
-    GET  /health     health check (Docker HEALTHCHECK, CI smoke test, Render)
+    GET  /           home page with a link to the interactive documentation
+    GET  /health     health check with loaded model metadata
     POST /predict    predict the class of an uploaded image (JSON)
     POST /resize     resize an uploaded image (returns JPEG)
     POST /grayscale  convert an uploaded image to grayscale (returns JPEG)
     POST /rotate     rotate an uploaded image (returns JPEG)
 """
 
+from contextlib import asynccontextmanager
 import io
 from pathlib import Path
 
@@ -17,19 +18,29 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 from PIL import Image, UnidentifiedImageError
+from starlette.concurrency import run_in_threadpool
 
 from mylib.image_classifier import (
+    ONNXImageClassifier,
     grayscale_image,
     image_to_jpeg_bytes,
-    predict_image,
     resize_image,
     rotate_image,
 )
 
+
+@asynccontextmanager
+async def lifespan(fastapi_app: FastAPI):
+    """Load the ONNX classifier once at startup and reuse it across requests."""
+    fastapi_app.state.classifier = ONNXImageClassifier()
+    yield
+
+
 app = FastAPI(
     title="Image Classifier API using FastAPI",
-    description="API to classify and preprocess images using mylib.image_classifier",
-    version="0.1.0",
+    description="API to classify and preprocess images using ONNX Runtime",
+    version="0.2.0",
+    lifespan=lifespan,
 )
 
 # The templates folder is located relative to this file so the API works
@@ -60,16 +71,21 @@ def home(request: Request):
 
 
 @app.get("/health")
-def health():
-    """Health check: answers while the API is running."""
-    return {"status": "ok"}
+def health(request: Request):
+    """Health check: answers while the API is running and reports model info."""
+    classifier: ONNXImageClassifier = request.app.state.classifier
+    return {
+        "status": "ok",
+        "model": classifier.metadata,
+    }
 
 
 @app.post("/predict")
-def predict(file: UploadFile = File(...)):
-    """Predict the class of the uploaded image."""
-    image = _read_upload_image(file)
-    predicted_class = predict_image(image)
+async def predict(request: Request, file: UploadFile = File(...)):
+    """Predict the class of the uploaded image using the preloaded ONNX model."""
+    image = await run_in_threadpool(_read_upload_image, file)
+    classifier: ONNXImageClassifier = request.app.state.classifier
+    predicted_class = await run_in_threadpool(classifier.predict, image)
     return {"filename": file.filename, "predicted_class": predicted_class}
 
 
@@ -101,7 +117,7 @@ def rotate(
     file: UploadFile = File(...),
     angle: float = Form(...),
 ):
-    """Rotate the uploaded image counter-clockwise by angle degrees."""
+    """Rotate the uploaded image clockwise by angle degrees."""
     image = _read_upload_image(file)
     processed = rotate_image(image, angle)
     return _image_response(processed)

@@ -1,0 +1,9 @@
+{
+  "registered_model": "workspace.default.oxford_iiit_pet_classifier",
+  "version": "1",
+  "run_id": "31513bc1c8884067a19faec78c4645e2",
+  "metrics": {
+    "best_val_acc": 0.8682065217391305,
+    "test_accuracy": 0.8634505314799673
+  }
+}

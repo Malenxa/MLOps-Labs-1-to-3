@@ -1,11 +1,13 @@
 """Integration testing with the CLI."""
 
+import json
+
 from click.testing import CliRunner
 from PIL import Image
 import pytest
 
 from cli.cli import cli
-from mylib.image_classifier import CLASSES
+from mylib.image_classifier import DEFAULT_MODEL_DIR
 
 
 @pytest.fixture
@@ -24,9 +26,12 @@ def temp_image_path(tmp_path):
 
 def test_predict_cli(runner, temp_image_path):
     """Verify the predict CLI command outputs a valid class."""
+    classes = json.loads(
+        (DEFAULT_MODEL_DIR / "class_names.json").read_text(encoding="utf-8")
+    )["classes"]
     result = runner.invoke(cli, ["predict", str(temp_image_path)])
     assert result.exit_code == 0
-    assert any(cls in result.output for cls in CLASSES)
+    assert any(cls in result.output for cls in classes)
 
 
 def test_resize_cli(runner, temp_image_path, tmp_path):
