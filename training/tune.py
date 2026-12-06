@@ -33,7 +33,7 @@ def run_tuning(
 
     def objective(trial: optuna.Trial) -> float:
         lr = trial.suggest_float("lr", 1e-4, 5e-3, log=True)
-        batch_size = trial.suggest_categorical("batch_size", [16, 32, 64])
+        batch_size = trial.suggest_categorical("batch_size", [8, 16, 32, 64])
         res = train_model(
             model_name=model_name,
             lr=lr,
